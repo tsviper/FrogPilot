@@ -48,6 +48,11 @@ The VINs in the tests are made up.
    tests. Only a real device exercises them.
 3. FrogPilot's settings backups leave out the alpha longitudinal switch and factory tuning values. Profiles include them.
 
+## Suburban cruise buttons
+FrogPilot adds an offset to the button checksum for K2 trucks without adaptive cruise. The owner's Suburban uses the standard
+checksum and ignored the offset presses, so `K2_CC_CAR` leaves it out here. Keep that when moving to a new release.
+Speed control on this car needs "Disable openpilot Longitudinal Control" off, works above about 24 mph and can't brake.
+
 ## Updating to a new FrogPilot release
 Fetch `FrogAi/FrogPilot`, branch from the new release, cherry-pick the patch commit, fix conflicts, run the test,
 then push. FrogPilot on openpilot 1.0 is a rebuild, so expect to rework the hooks then.
@@ -58,3 +63,4 @@ then push. FrogPilot on openpilot 1.0 is a rebuild, so expect to rework the hook
 `python3 test_reboot_prompt.py /path/to/FrogPilot/frogpilot/common/vehicle_profiles.py`
 `python3 test_car_switching.py /path/to/FrogPilot` (optionally add two settings backup zips, which must never be committed)
 `python3 test_curve_reload.py /path/to/FrogPilot`
+`python3 test_gm_buttons.py /path/to/FrogPilot`
