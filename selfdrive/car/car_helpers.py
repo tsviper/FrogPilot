@@ -16,7 +16,7 @@ import cereal.messaging as messaging
 from openpilot.selfdrive.car import gen_empty_fingerprint
 from openpilot.system.version import get_build_metadata
 
-from openpilot.frogpilot.common import frogpilot_utilities, frogpilot_variables
+from openpilot.frogpilot.common import frogpilot_utilities, frogpilot_variables, vehicle_profiles
 
 FRAME_FINGERPRINT = 100  # 1s
 
@@ -193,6 +193,11 @@ def get_car_interface(CP, FPCP):
 
 def get_car(logcan, sendcan, experimental_long_allowed, params, num_pandas, frogpilot_toggles):
   candidate, fingerprints, vin, car_fw, source, exact_match = fingerprint(logcan, sendcan, num_pandas)
+
+  # Vehicle profiles: load this car's settings and calibration before anything is set up for it.
+  # This has to come before "CarModel" is read or written: that setting belongs to one car.
+  if vehicle_profiles.switch_vehicle_profile(params, vin, candidate, params_cache=frogpilot_variables.params_cache):
+    frogpilot_toggles = vehicle_profiles.reload_toggles(frogpilot_toggles)
 
   # FrogPilot variables
   car_model = params.get("CarModel", encoding="utf-8")

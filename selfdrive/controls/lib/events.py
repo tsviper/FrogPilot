@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import bisect
+import functools
 import math
 import os
 from enum import IntEnum
@@ -350,8 +351,22 @@ def always_on_lateral_waiting_alert(CP: car.CarParams, CS: car.CarState, sm: mes
   return NormalPermanentAlert("Always On Lateral Isn't Active Yet", start_steering, priority=Priority.LOWEST)
 
 
+@functools.cache
+def _vehicle_profile_name():
+  # Read once per drive; the profile is chosen before controls start
+  from openpilot.frogpilot.common.vehicle_profiles import active_profile_name, reboot_needed
+  return active_profile_name(), reboot_needed()
+
+
 def custom_startup_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, frogpilot_toggles: SimpleNamespace) -> Alert:
-  return StartupAlert(frogpilot_toggles.startup_alert_top, frogpilot_toggles.startup_alert_bottom, alert_status=FrogPilotAlertStatus.frogpilot)
+  # Vehicle profiles: name the car whose settings were loaded
+  profile_name, reboot_needed = _vehicle_profile_name()
+  if reboot_needed:
+    return Alert(f"{profile_name or 'Car'} profile loaded", "Reboot before driving to finish switching",
+                 AlertStatus.userPrompt, AlertSize.mid,
+                 Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 20.)
+  bottom = f"{profile_name} profile loaded" if profile_name else frogpilot_toggles.startup_alert_bottom
+  return StartupAlert(frogpilot_toggles.startup_alert_top, bottom, alert_status=FrogPilotAlertStatus.frogpilot)
 
 
 def forcing_stop_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, frogpilot_toggles: SimpleNamespace) -> Alert:

@@ -262,6 +262,9 @@ def main() -> NoReturn:
   pm = messaging.PubMaster(['liveCalibration'])
   sm = messaging.SubMaster(['cameraOdometry', 'carState', 'carParams'], poll='cameraOdometry')
 
+  # Vehicle profiles: wait until the car is identified so this car's saved calibration is the one read
+  Params().get("CarParams", block=True)
+
   calibrator = Calibrator(param_put=True)
 
   while 1:
