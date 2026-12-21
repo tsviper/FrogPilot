@@ -9,7 +9,7 @@ from openpilot.selfdrive.controls.lib.desire_helper import TurnDirection
 from openpilot.selfdrive.controls.lib.events import ET, EVENT_NAME, FROGPILOT_EVENT_NAME, EventName, FrogPilotEventName, Events
 from openpilot.selfdrive.controls.lib.vehicle_model import ACCELERATION_DUE_TO_GRAVITY
 
-from openpilot.frogpilot.common import frogpilot_paths, frogpilot_variables
+from openpilot.frogpilot.common import frogpilot_paths, frogpilot_variables, vehicle_profiles
 
 DEJA_VU_G_FORCE = 0.75
 GREEN_LIGHT_LOOKAHEAD = 6
@@ -196,6 +196,8 @@ class FrogPilotEvents:
 
     startup_alert_shown = sm["frogpilotControlsState"].alertText1 == frogpilot_toggles.startup_alert_top
     startup_alert_shown &= sm["frogpilotControlsState"].alertText2 == frogpilot_toggles.startup_alert_bottom
+    # Vehicle profiles: the welcome message names the loaded profile instead
+    startup_alert_shown |= vehicle_profiles.is_startup_alert(sm["frogpilotControlsState"].alertText1, sm["frogpilotControlsState"].alertText2)
     self.startup_seen |= startup_alert_shown
 
     if sm["frogpilotCarState"].trafficModeEnabled != self.previous_traffic_mode:

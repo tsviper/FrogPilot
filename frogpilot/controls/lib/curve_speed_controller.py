@@ -29,6 +29,10 @@ class CurveSpeedController:
     self.max_limit_learner = MaxLateralAccelerationLearner(self)
     self.profile_learner = CurveSpeedProfileLearner(self)
 
+  def reload_profile(self):
+    # Vehicle profiles: this starts before the car is identified, so read the learned curves again once this car's are loaded
+    self.profile_learner = CurveSpeedProfileLearner(self)
+
   def update_lateral_acceleration(self, frogpilot_toggles):
     if frogpilot_toggles.curve_speed_profile == frogpilot_variables.CURVE_SPEED_PROFILES["AUTO"]:
       self.lateral_acceleration = self.profile_learner.calibrated_lateral_acceleration

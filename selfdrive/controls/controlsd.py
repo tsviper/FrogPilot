@@ -33,7 +33,7 @@ from openpilot.selfdrive.controls.lib.vehicle_model import VehicleModel
 
 from openpilot.system.hardware import HARDWARE
 
-from openpilot.frogpilot.common import frogpilot_utilities, frogpilot_variables
+from openpilot.frogpilot.common import frogpilot_utilities, frogpilot_variables, vehicle_profiles
 from openpilot.frogpilot.controls.lib.neural_network_feedforward import LatControlNNFF
 
 SOFT_DISABLE_TIME = 3  # seconds
@@ -252,7 +252,8 @@ class Controls:
     if self.startup_event is not None:
       # FrogPilot variables
       if self.startup_event == FrogPilotEventName.customStartupAlert:
-        if self.frogpilot_toggles.startup_alert_top or self.frogpilot_toggles.startup_alert_bottom:
+        # Vehicle profiles: the reboot request has to show even if both startup messages are blank
+        if self.frogpilot_toggles.startup_alert_top or self.frogpilot_toggles.startup_alert_bottom or vehicle_profiles.reboot_needed():
           self.frogpilot_events.add(self.startup_event)
       else:
         self.events.add(self.startup_event)

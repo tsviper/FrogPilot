@@ -410,7 +410,9 @@ def frogpilot_thread():
     frogpilot_requests.publish(pm, stats_saved_count)
 
     toggles_updated |= sm["frogpilotDeviceState"].forceOnroadClearedCount > force_onroad_cleared_count
-    toggles_updated |= waiting_for_car_params and sm.updated["frogpilotCarParams"]
+    if waiting_for_car_params and sm.updated["frogpilotCarParams"]:
+      frogpilot_planner.frogpilot_vcruise.csc.reload_profile()
+      toggles_updated = True
 
     force_onroad_cleared_count = sm["frogpilotDeviceState"].forceOnroadClearedCount
     waiting_for_car_params &= not sm.updated["frogpilotCarParams"]

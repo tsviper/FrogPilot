@@ -198,6 +198,8 @@ def get_car(logcan, sendcan, experimental_long_allowed, params, num_pandas, frog
   # This has to come before "CarModel" is read or written: that setting belongs to one car.
   if vehicle_profiles.switch_vehicle_profile(params, vin, candidate, params_cache=frogpilot_variables.params_cache):
     frogpilot_toggles = vehicle_profiles.reload_toggles(frogpilot_toggles)
+    # Read by card before the car was identified, so it was the previous car's choice
+    experimental_long_allowed = params.get_bool("ExperimentalLongitudinalEnabled")
 
   # FrogPilot variables
   car_model = params.get("CarModel", encoding="utf-8")
