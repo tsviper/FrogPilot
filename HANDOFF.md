@@ -1,0 +1,55 @@
+# Vehicle profiles: handoff notes
+
+Notes only. This branch is separate from `FrogPilot` so nothing here reaches the comma.
+
+## Goal
+Move one comma device between two cars (a Toyota and a GM) with each car's FrogPilot toggles and calibration
+loading automatically at startup.
+
+This repository is public. Never commit VINs, names, locations, keys, backups, logs or settings from a real device.
+The VINs in the tests are made up.
+
+## State (Dec 21, 2026)
+- The patch is the single top commit on branch `FrogPilot`, on top of FrogPilot's Oct 31, 2026 release (`2f6c13c`).
+- Offline tests pass, including a power cut at every step of a swap. NOT yet tested on a comma or in a car.
+- The device installs and updates from `installer.comma.ai/tsviper/FrogPilot`.
+  Anything pushed to `FrogPilot` can reach the car. Develop on another branch and push there only when the owner agrees.
+
+## How it works
+| File | Change |
+| --- | --- |
+| `frogpilot/common/vehicle_profiles.py` | New. Saves, loads and switches profiles in `/data/vehicle_profiles/<VIN>/` |
+| `selfdrive/car/car_helpers.py` | `get_car()` switches profile right after fingerprinting, before `CarModel` is read, then reloads toggles |
+| `selfdrive/locationd/calibrationd.py` | Waits for `CarParams` so it reads the right car's calibration |
+| `selfdrive/controls/lib/events.py` | Startup alert shows "<car> profile loaded" |
+
+- Key is the VIN, or the fingerprint if the VIN is unreadable. `active` holds the last car's key.
+- Same car: no change. Different car: save the old car's state, load the new car's.
+- First time in a car: keep general toggles, clear calibration, forced car model and steering tuning.
+- `active` reads `switching:<key>` during a swap. An unfinished swap is redone at the next start, and its mixed state is never saved.
+- VIN unreadable once: the profile already saved for that model is reused.
+- API keys, favorites and other `SECRET_KEYS` are shared by both cars.
+- Any error is caught and startup continues with the current settings.
+
+## Constraints
+- The release is prebuilt. Keep changes Python only.
+- Param names are compiled in, so new `Params` keys cannot be added. That is why profiles are plain files.
+- Keep the branch name `FrogPilot`: FrogPilot's code treats that name as the release channel.
+- Do not commit `__pycache__`.
+- Uninstalling erases `/data`, including `/data/toggle_backups` and the profiles. Copy them off first.
+
+## Known gaps to look at
+1. The driving model, High-Quality Recording, Konik server and logging start before the car is identified. After a swap
+   they stay on the previous car's choice for that drive, and the startup alert asks for a reboot (`reload_toggles`).
+   The alert is skipped if both startup messages are blank, because controlsd never raises it then.
+2. Curve speed learning (`CurvatureData`) is shared by both cars. It only matters with openpilot speed control.
+3. The real `read_settings_backup` and `FrogPilotVariables` are stubbed in the tests. Only a real device exercises them.
+
+## Updating to a new FrogPilot release
+Fetch `FrogAi/FrogPilot`, branch from the new release, cherry-pick the patch commit, fix conflicts, run the test,
+then push. FrogPilot on openpilot 1.0 is a rebuild, so expect to rework the hooks then.
+
+## Run the tests
+`python3 test_vehicle_profiles.py /path/to/FrogPilot/frogpilot/common/vehicle_profiles.py`
+`python3 test_power_loss.py /path/to/FrogPilot/frogpilot/common/vehicle_profiles.py`
+`python3 test_reboot_prompt.py /path/to/FrogPilot/frogpilot/common/vehicle_profiles.py`
