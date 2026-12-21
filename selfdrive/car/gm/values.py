@@ -326,7 +326,8 @@ CAMERA_ACC_CAR.update(CC_ONLY_CAR)
 
 # FrogPilot variables
 # The K2 trucks without ACC offset their cruise button frames' checksum by counter
-K2_CC_CAR = {CAR.CHEVROLET_SUBURBAN_CC, CAR.GMC_YUKON_CC}
+# tsviper fork: this owner's Suburban doesn't. Its own button frames use the standard checksum and it ignored the offset ones.
+K2_CC_CAR = {CAR.GMC_YUKON_CC}
 
 STEER_THRESHOLD = 1.0
 
