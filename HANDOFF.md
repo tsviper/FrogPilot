@@ -10,9 +10,12 @@ This repository is public. Never commit VINs, names, locations, keys, backups, l
 The VINs in the tests are made up.
 
 ## State (Dec 21, 2026)
-- The patch is the single top commit on branch `FrogPilot`, on top of FrogPilot's Oct 31, 2026 release (`2f6c13c`).
+- The patch is the commits on top of FrogPilot's Oct 31, 2026 release (`2f6c13c`): the original one on branch `FrogPilot`,
+  plus a second one with the fixes for the gaps below, on `vehicle-profiles-fixes` until the owner approves it.
 - Offline tests pass, including a power cut at every step of a swap. NOT yet tested on a comma or in a car.
 - The device installs and updates from `installer.comma.ai/tsviper/FrogPilot`.
+  That installer always clones a repository named `openpilot`. `tsviper/openpilot` works only because GitHub forwards it to
+  this one, so never create another repository with that name. A missing one looks like an install stuck at 0%.
   Anything pushed to `FrogPilot` can reach the car. Develop on another branch and push there only when the owner agrees.
 
 ## How it works
@@ -39,11 +42,11 @@ The VINs in the tests are made up.
 - Uninstalling erases `/data`, including `/data/toggle_backups` and the profiles. Copy them off first.
 
 ## Known gaps to look at
-1. The driving model, High-Quality Recording, Konik server and logging start before the car is identified. After a swap
-   they stay on the previous car's choice for that drive, and the startup alert asks for a reboot (`reload_toggles`).
-   The alert is skipped if both startup messages are blank, because controlsd never raises it then.
-2. Curve speed learning (`CurvatureData`) is shared by both cars. It only matters with openpilot speed control.
-3. The real `read_settings_backup` and `FrogPilotVariables` are stubbed in the tests. Only a real device exercises them.
+1. The driving model, High-Quality Recording and Konik server start before the car is identified. After a swap they stay on
+   the previous car's choice for that drive, and the startup alert asks for a reboot. Using the same model in both cars avoids it.
+2. The parts that need the comma's compiled code (`FrogPilotVariables`, `controlsd`, `frogpilot_process`) are not run by the
+   tests. Only a real device exercises them.
+3. FrogPilot's settings backups leave out the alpha longitudinal switch and factory tuning values. Profiles include them.
 
 ## Updating to a new FrogPilot release
 Fetch `FrogAi/FrogPilot`, branch from the new release, cherry-pick the patch commit, fix conflicts, run the test,
@@ -53,3 +56,5 @@ then push. FrogPilot on openpilot 1.0 is a rebuild, so expect to rework the hook
 `python3 test_vehicle_profiles.py /path/to/FrogPilot/frogpilot/common/vehicle_profiles.py`
 `python3 test_power_loss.py /path/to/FrogPilot/frogpilot/common/vehicle_profiles.py`
 `python3 test_reboot_prompt.py /path/to/FrogPilot/frogpilot/common/vehicle_profiles.py`
+`python3 test_car_switching.py /path/to/FrogPilot` (optionally add two settings backup zips, which must never be committed)
+`python3 test_curve_reload.py /path/to/FrogPilot`
