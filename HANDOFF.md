@@ -10,9 +10,10 @@ This repository is public. Never commit VINs, names, locations, keys, backups, l
 The VINs in the tests are made up.
 
 ## State (Dec 21, 2026)
-- The patch is the commits on top of FrogPilot's Oct 31, 2026 release (`2f6c13c`): the original one on branch `FrogPilot`,
-  plus a second one with the fixes for the gaps below, on `vehicle-profiles-fixes` until the owner approves it.
-- Offline tests pass, including a power cut at every step of a swap. NOT yet tested on a comma or in a car.
+- The patch is the three commits on branch `FrogPilot` on top of FrogPilot's Oct 31, 2026 release (`2f6c13c`): the original
+  one, the fixes that keep each car's data apart, and the Suburban cruise button checksum.
+- Offline tests pass, including a power cut at every step of a swap. The original commit ran on a comma 3X in the Suburban:
+  profile created, calibration saved, steering worked. NOT yet tested: the two later commits, and any swap to the Toyota.
 - The device installs and updates from `installer.comma.ai/tsviper/FrogPilot`.
   That installer always clones a repository named `openpilot`. `tsviper/openpilot` works only because GitHub forwards it to
   this one, so never create another repository with that name. A missing one looks like an install stuck at 0%.
@@ -54,7 +55,7 @@ checksum and ignored the offset presses, so `K2_CC_CAR` leaves it out here. Keep
 Speed control on this car needs "Disable openpilot Longitudinal Control" off, works above about 24 mph and can't brake.
 
 ## Updating to a new FrogPilot release
-Fetch `FrogAi/FrogPilot`, branch from the new release, cherry-pick the patch commit, fix conflicts, run the test,
+Fetch `FrogAi/FrogPilot`, branch from the new release, cherry-pick the patch commits, fix conflicts, run the tests,
 then push. FrogPilot on openpilot 1.0 is a rebuild, so expect to rework the hooks then.
 
 ## Run the tests
