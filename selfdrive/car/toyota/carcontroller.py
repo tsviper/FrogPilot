@@ -2,6 +2,7 @@ import math
 import numpy as np
 
 from cereal import car
+from openpilot.common.conversions import Conversions as CV
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.numpy_fast import clip, interp
 from openpilot.common.realtime import DT_CTRL
@@ -52,7 +53,9 @@ LTA_UNWIND_DRAG_ANGLE = 5.0  # deg, command is this much further into the turn t
 LTA_UNWIND_DONE_ANGLE = 2.5  # deg, wheel is this close to the desired angle or past it
 LTA_UNWIND_MIN_FRAMES = 5  # LTA frames (50 Hz)
 LTA_UNWIND_MAX_FRAMES = 25
-# Only after a corner the driver steered. Wheel angles this large don't happen at highway speeds
+LTA_UNWIND_MIN_STEER_FRAMES = 5  # steer at least this long between releases, so the request doesn't flicker
+# Only after a corner the driver steered, and never at highway speeds
+LTA_UNWIND_MAX_SPEED = 40. * CV.MPH_TO_MS
 LTA_UNWIND_CORNER_ANGLE = 30.0  # deg
 LTA_UNWIND_DRIVER_FRAMES = 100  # LTA frames since the driver last turned the wheel into the corner
 
@@ -68,24 +71,33 @@ class LtaUnwind:
   def __init__(self):
     self.frames = 0  # LTA frames released so far, 0 while steering
     self.side = 1.  # direction of the turn being left
+    self.steer_frames = LTA_UNWIND_MIN_STEER_FRAMES  # LTA frames steered since the last release
     self.driver_frames = 0  # LTA frames left in which the last corner counts as steered by the driver
 
-  def update(self, lat_active, command, wheel, desired, driver_torque, driver_pressed):
-    if driver_pressed and driver_torque * wheel > 0. and abs(wheel) > LTA_UNWIND_CORNER_ANGLE:
+  def update(self, lat_active, command, wheel, desired, true_wheel, driver_torque, driver_pressed, v_ego):
+    # command, wheel and desired include the torque sensor's offset, which can be large. true_wheel doesn't
+    if v_ego > LTA_UNWIND_MAX_SPEED:
+      self.driver_frames = 0
+    elif driver_pressed and driver_torque * true_wheel > 0. and abs(true_wheel) > LTA_UNWIND_CORNER_ANGLE:
       self.driver_frames = LTA_UNWIND_DRIVER_FRAMES
     else:
       self.driver_frames = max(self.driver_frames - 1, 0)
 
     if not lat_active:
       self.frames = 0
+      self.steer_frames = 0
       return
 
     if self.frames == 0:
-      self.side = 1. if command >= 0. else -1.
+      self.steer_frames += 1
+      offset = wheel - true_wheel
+      self.side = 1. if command - offset >= 0. else -1.
       dragging = min(self.side * (command - wheel), self.side * (command - desired)) > LTA_UNWIND_DRAG_ANGLE
-      # A wheel far past the desired angle is the driver turning the other way, not a wheel returning to center
-      returning = self.side * (wheel - desired) > -LTA_UNWIND_DRAG_ANGLE
-      self.frames = 1 if dragging and returning and self.driver_frames > 0 else 0
+      # A wheel far past the desired angle or past center is a turn the other way, not a wheel returning to center
+      returning = min(self.side * (wheel - desired), self.side * true_wheel) > -LTA_UNWIND_DRAG_ANGLE
+      if dragging and returning and self.driver_frames > 0 and self.steer_frames > LTA_UNWIND_MIN_STEER_FRAMES:
+        self.frames = 1
+        self.steer_frames = 0
     else:
       done = self.side * (wheel - desired) < LTA_UNWIND_DONE_ANGLE and self.frames >= LTA_UNWIND_MIN_FRAMES
       self.frames = 0 if done or self.frames >= LTA_UNWIND_MAX_FRAMES else self.frames + 1
@@ -169,7 +181,7 @@ class CarController(CarControllerBase):
       if self.frame % 2 == 0:
         self.lta_unwind.update(lat_active, self.last_angle, CS.out.steeringAngleDeg + CS.out.steeringAngleOffsetDeg,
                                actuators.steeringAngleDeg + CS.out.steeringAngleOffsetDeg,
-                               CS.out.steeringTorque, CS.out.steeringPressed)
+                               CS.out.steeringAngleDeg, CS.out.steeringTorque, CS.out.steeringPressed, CS.out.vEgo)
       lat_active = lat_active and self.lta_unwind.frames == 0
 
     # *** steer torque ***
