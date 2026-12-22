@@ -429,6 +429,35 @@ def reboot_needed():
   return REBOOT_FILE.is_file()
 
 
+def _calibrated(params):
+  from cereal import log
+  data = params.get("CalibrationParams")
+  if not data:
+    return False
+  with log.Event.from_bytes(data) as event:
+    return event.liveCalibration.calStatus == log.LiveCalibrationData.Status.calibrated
+
+
+def status_line(candidate, openpilot_longitudinal, params=None):
+  """The line under "<car> profile loaded": is it calibrated, and who controls the speed. It must never stop the car from starting."""
+  try:
+    if params is None:
+      from openpilot.common.params import Params
+      params = Params()
+    if not _calibrated(params):
+      return "Not calibrated yet, drive to finish"
+
+    from openpilot.selfdrive.car.gm.values import NO_SPEED_BUTTON_CAR
+    if candidate in NO_SPEED_BUTTON_CAR:
+      return "Calibrated, you control speed and braking"
+    if openpilot_longitudinal:
+      return "Calibrated, openpilot controls speed"
+    return "Calibrated, the car's cruise controls speed"
+  except Exception:
+    cloudlog.exception("vehicle_profiles: could not read the status")
+    return "Always keep hands on wheel and eyes on road"
+
+
 def is_startup_alert(text1, text2):
   """True for the welcome messages that name the loaded profile, see custom_startup_alert in events.py"""
   return text1.endswith(PROFILE_LOADED) or text2.endswith(PROFILE_LOADED)

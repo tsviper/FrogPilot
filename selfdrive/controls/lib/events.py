@@ -352,21 +352,25 @@ def always_on_lateral_waiting_alert(CP: car.CarParams, CS: car.CarState, sm: mes
 
 
 @functools.cache
-def _vehicle_profile_name():
+def _vehicle_profile(car_fingerprint, openpilot_longitudinal):
   # Read once per drive; the profile is chosen before controls start
-  from openpilot.frogpilot.common.vehicle_profiles import PROFILE_LOADED, active_profile_name, reboot_needed
-  return active_profile_name(), reboot_needed(), PROFILE_LOADED
+  from openpilot.frogpilot.common import vehicle_profiles
+  return (vehicle_profiles.active_profile_name(), vehicle_profiles.reboot_needed(), vehicle_profiles.PROFILE_LOADED,
+          vehicle_profiles.status_line(car_fingerprint, openpilot_longitudinal))
 
 
 def custom_startup_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, frogpilot_toggles: SimpleNamespace) -> Alert:
   # Vehicle profiles: name the car whose settings were loaded
-  profile_name, reboot_needed, loaded = _vehicle_profile_name()
+  profile_name, reboot_needed, loaded, status = _vehicle_profile(CP.carFingerprint, CP.openpilotLongitudinalControl)
   if reboot_needed:
     return Alert(f"{profile_name or 'Car'} {loaded}", "Reboot before driving to finish switching",
                  AlertStatus.userPrompt, AlertSize.mid,
                  Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 20.)
-  bottom = f"{profile_name} {loaded}" if profile_name else frogpilot_toggles.startup_alert_bottom
-  return StartupAlert(frogpilot_toggles.startup_alert_top, bottom, alert_status=FrogPilotAlertStatus.frogpilot)
+  if profile_name:
+    return Alert(f"{profile_name} {loaded}", status,
+                 FrogPilotAlertStatus.frogpilot, AlertSize.mid,
+                 Priority.LOWER, VisualAlert.none, AudibleAlert.none, 8.)
+  return StartupAlert(frogpilot_toggles.startup_alert_top, frogpilot_toggles.startup_alert_bottom, alert_status=FrogPilotAlertStatus.frogpilot)
 
 
 def forcing_stop_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, frogpilot_toggles: SimpleNamespace) -> Alert:
