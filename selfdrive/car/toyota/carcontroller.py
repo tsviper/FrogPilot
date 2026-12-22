@@ -52,6 +52,9 @@ LTA_UNWIND_DRAG_ANGLE = 5.0  # deg, command is this much further into the turn t
 LTA_UNWIND_DONE_ANGLE = 2.5  # deg, wheel is this close to the desired angle or past it
 LTA_UNWIND_MIN_FRAMES = 5  # LTA frames (50 Hz)
 LTA_UNWIND_MAX_FRAMES = 25
+# Only after a corner the driver steered. Wheel angles this large don't happen at highway speeds
+LTA_UNWIND_CORNER_ANGLE = 30.0  # deg
+LTA_UNWIND_DRIVER_FRAMES = 100  # LTA frames since the driver last turned the wheel into the corner
 
 # Lock / unlock door commands - Credit goes to AlexandreSato!
 LOCK_CMD = b"\x40\x05\x30\x11\x00\x80\x00\x00"
@@ -65,8 +68,14 @@ class LtaUnwind:
   def __init__(self):
     self.frames = 0  # LTA frames released so far, 0 while steering
     self.side = 1.  # direction of the turn being left
+    self.driver_frames = 0  # LTA frames left in which the last corner counts as steered by the driver
 
-  def update(self, lat_active, command, wheel, desired):
+  def update(self, lat_active, command, wheel, desired, driver_torque, driver_pressed):
+    if driver_pressed and driver_torque * wheel > 0. and abs(wheel) > LTA_UNWIND_CORNER_ANGLE:
+      self.driver_frames = LTA_UNWIND_DRIVER_FRAMES
+    else:
+      self.driver_frames = max(self.driver_frames - 1, 0)
+
     if not lat_active:
       self.frames = 0
       return
@@ -76,7 +85,7 @@ class LtaUnwind:
       dragging = min(self.side * (command - wheel), self.side * (command - desired)) > LTA_UNWIND_DRAG_ANGLE
       # A wheel far past the desired angle is the driver turning the other way, not a wheel returning to center
       returning = self.side * (wheel - desired) > -LTA_UNWIND_DRAG_ANGLE
-      self.frames = 1 if dragging and returning else 0
+      self.frames = 1 if dragging and returning and self.driver_frames > 0 else 0
     else:
       done = self.side * (wheel - desired) < LTA_UNWIND_DONE_ANGLE and self.frames >= LTA_UNWIND_MIN_FRAMES
       self.frames = 0 if done or self.frames >= LTA_UNWIND_MAX_FRAMES else self.frames + 1
@@ -159,7 +168,8 @@ class CarController(CarControllerBase):
     if self.CP.steerControlType == SteerControlType.angle:
       if self.frame % 2 == 0:
         self.lta_unwind.update(lat_active, self.last_angle, CS.out.steeringAngleDeg + CS.out.steeringAngleOffsetDeg,
-                               actuators.steeringAngleDeg + CS.out.steeringAngleOffsetDeg)
+                               actuators.steeringAngleDeg + CS.out.steeringAngleOffsetDeg,
+                               CS.out.steeringTorque, CS.out.steeringPressed)
       lat_active = lat_active and self.lta_unwind.frames == 0
 
     # *** steer torque ***
