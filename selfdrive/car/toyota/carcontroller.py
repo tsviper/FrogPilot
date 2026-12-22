@@ -46,12 +46,41 @@ MAX_USER_TORQUE = 500
 MAX_LTA_ANGLE = 94.9461  # deg
 MAX_LTA_DRIVER_TORQUE_ALLOWANCE = 150  # slightly above steering pressed allows some resistance when changing lanes
 
+# LTA unwind: the angle command can only return to center at ANGLE_RATE_LIMIT_DOWN, much slower than the wheel does after
+# a corner, so the old command keeps pulling the car into the turn. Let go until the wheel is where openpilot wants it.
+LTA_UNWIND_DRAG_ANGLE = 5.0  # deg, command is this much further into the turn than both the wheel and the desired angle
+LTA_UNWIND_DONE_ANGLE = 2.5  # deg, wheel is this close to the desired angle or past it
+LTA_UNWIND_MIN_FRAMES = 5  # LTA frames (50 Hz)
+LTA_UNWIND_MAX_FRAMES = 25
+
 # Lock / unlock door commands - Credit goes to AlexandreSato!
 LOCK_CMD = b"\x40\x05\x30\x11\x00\x80\x00\x00"
 UNLOCK_CMD = b"\x40\x05\x30\x11\x00\x40\x00\x00"
 
 PARK = car.CarState.GearShifter.park
 SNG_INTERCEPTOR_GAS = 0.12
+
+class LtaUnwind:
+  """Decides when to release the LTA request because the rate limited command is dragging the wheel back into a turn"""
+  def __init__(self):
+    self.frames = 0  # LTA frames released so far, 0 while steering
+    self.side = 1.  # direction of the turn being left
+
+  def update(self, lat_active, command, wheel, desired):
+    if not lat_active:
+      self.frames = 0
+      return
+
+    if self.frames == 0:
+      self.side = 1. if command >= 0. else -1.
+      dragging = min(self.side * (command - wheel), self.side * (command - desired)) > LTA_UNWIND_DRAG_ANGLE
+      # A wheel far past the desired angle is the driver turning the other way, not a wheel returning to center
+      returning = self.side * (wheel - desired) > -LTA_UNWIND_DRAG_ANGLE
+      self.frames = 1 if dragging and returning else 0
+    else:
+      done = self.side * (wheel - desired) < LTA_UNWIND_DONE_ANGLE and self.frames >= LTA_UNWIND_MIN_FRAMES
+      self.frames = 0 if done or self.frames >= LTA_UNWIND_MAX_FRAMES else self.frames + 1
+
 
 def get_long_tune(CP, params):
   kiBP = [2., 5.]
@@ -98,6 +127,8 @@ class CarController(CarControllerBase):
     # FrogPilot variables
     self.doors_locked = False
 
+    self.lta_unwind = LtaUnwind()
+
   def update(self, CC, CS, now_nanos, frogpilot_toggles):
     actuators = CC.actuators
     stopping = actuators.longControlState == LongCtrlState.stopping
@@ -123,6 +154,13 @@ class CarController(CarControllerBase):
         expected_mac = build_sync_mac(self.secoc_key, int(CS.secoc_synchronization['TRIP_CNT']), int(CS.secoc_synchronization['RESET_CNT']))
         if int(CS.secoc_synchronization['AUTHENTICATOR']) != expected_mac:
           cloudlog.error("SecOC synchronization MAC mismatch, wrong key?")
+
+    hud_lat_active = lat_active
+    if self.CP.steerControlType == SteerControlType.angle:
+      if self.frame % 2 == 0:
+        self.lta_unwind.update(lat_active, self.last_angle, CS.out.steeringAngleDeg + CS.out.steeringAngleOffsetDeg,
+                               actuators.steeringAngleDeg + CS.out.steeringAngleOffsetDeg)
+      lat_active = lat_active and self.lta_unwind.frames == 0
 
     # *** steer torque ***
     new_steer = int(round(actuators.steer * self.params.STEER_MAX))
@@ -340,7 +378,7 @@ class CarController(CarControllerBase):
       if self.frame % 20 == 0 or send_ui:
         can_sends.append(toyotacan.create_ui_command(self.packer, steer_alert, pcm_cancel_cmd, hud_control.leftLaneVisible,
                                                      hud_control.rightLaneVisible, hud_control.leftLaneDepart,
-                                                     hud_control.rightLaneDepart, lat_active, CS.lkas_hud))
+                                                     hud_control.rightLaneDepart, hud_lat_active, CS.lkas_hud))
 
       if (self.frame % 100 == 0 or send_ui) and (self.CP.enableDsu or self.CP.flags & ToyotaFlags.DISABLE_RADAR.value):
         can_sends.append(toyotacan.create_fcw_command(self.packer, fcw_alert))
