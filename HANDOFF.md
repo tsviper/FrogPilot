@@ -29,8 +29,8 @@ Base: FrogPilot's Oct 31, 2026 release, commit `2f6c13c` (openpilot 0.9.7). Ever
 | Switching back to the Suburban | Passes on the comma in a temporary folder. Not yet confirmed in the truck |
 | Restore after a wipe | Passes on the comma in a temporary folder, both cars. Never needed for real yet |
 | Welcome title with the car's name | Ran on the comma against both cars' data. On `FrogPilot`, not yet seen on screen |
-| RAV4 pull after a corner | Fix built and replayed on a recorded drive. Not on `FrogPilot` yet, never driven: waiting for the owner's OK |
-| Boot logo with both cars | Designed, waiting for the owner's OK |
+| RAV4 pull after a corner | Fix built and replayed on a recorded drive. On `FrogPilot`, not yet driven |
+| Boot logo with both cars | On `FrogPilot`, not yet seen on the device |
 
 ## What we changed, and why
 See all of it with `git diff 2f6c13c origin/FrogPilot`. Use this net difference, not the single commits: some of those were experiments
@@ -45,8 +45,8 @@ that later commits remove.
 | 5 | `selfdrive/controls/lib/events.py`, `selfdrive/controls/controlsd.py`, `frogpilot/controls/lib/frogpilot_events.py` | Welcome alert: title "<car> profile loaded", then calibration and who controls the speed, or a reboot request | The owner wants to see which car loaded |
 | 6 | `selfdrive/car/gm/values.py` | `K2_CC_CAR` leaves out the Suburban | This truck's own buttons use the standard checksum |
 | 7 | `selfdrive/car/gm/values.py`, `selfdrive/car/gm/carcontroller.py` | `NO_SPEED_BUTTON_CAR`: no set speed presses on the Suburban | The truck ignores them, see below |
-| 8 | `selfdrive/car/toyota/carcontroller.py` (once approved) | `LtaUnwind`: lets go of the steering for up to half a second after a corner | The RAV4 kept pulling into the turn, see below |
-| 9 | `frogpilot/assets/other_images/frogpilot_boot_logo.jpg` (once approved) | Boot logo with the owner's two cars | The owner wants it kept through every update |
+| 8 | `selfdrive/car/toyota/carcontroller.py` | `LtaUnwind`: lets go of the steering for up to half a second after a corner | The RAV4 kept pulling into the turn, see below |
+| 9 | `frogpilot/assets/other_images/frogpilot_boot_logo.jpg` | Boot logo with the owner's two cars | The owner wants it kept through every update |
 
 ### How a switch works
 - The key is the VIN, or the fingerprint if the VIN can't be read. If it is unreadable once, the profile saved for that model is reused.
