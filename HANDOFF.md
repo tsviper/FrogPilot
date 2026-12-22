@@ -29,6 +29,8 @@ Base: FrogPilot's Oct 31, 2026 release, commit `2f6c13c` (openpilot 0.9.7). Ever
 | Switching back to the Suburban | Passes on the comma in a temporary folder. Not yet confirmed in the truck |
 | Restore after a wipe | Passes on the comma in a temporary folder, both cars. Never needed for real yet |
 | Welcome title with the car's name | Ran on the comma against both cars' data. On `FrogPilot`, not yet seen on screen |
+| RAV4 pull after a corner | Fix built and replayed on a recorded drive. Not on `FrogPilot` yet, never driven: waiting for the owner's OK |
+| Boot logo with both cars | Designed, waiting for the owner's OK |
 
 ## What we changed, and why
 See all of it with `git diff 2f6c13c origin/FrogPilot`. Use this net difference, not the single commits: some of those were experiments
@@ -43,6 +45,8 @@ that later commits remove.
 | 5 | `selfdrive/controls/lib/events.py`, `selfdrive/controls/controlsd.py`, `frogpilot/controls/lib/frogpilot_events.py` | Welcome alert: title "<car> profile loaded", then calibration and who controls the speed, or a reboot request | The owner wants to see which car loaded |
 | 6 | `selfdrive/car/gm/values.py` | `K2_CC_CAR` leaves out the Suburban | This truck's own buttons use the standard checksum |
 | 7 | `selfdrive/car/gm/values.py`, `selfdrive/car/gm/carcontroller.py` | `NO_SPEED_BUTTON_CAR`: no set speed presses on the Suburban | The truck ignores them, see below |
+| 8 | `selfdrive/car/toyota/carcontroller.py` (once approved) | `LtaUnwind`: lets go of the steering for up to half a second after a corner | The RAV4 kept pulling into the turn, see below |
+| 9 | `frogpilot/assets/other_images/frogpilot_boot_logo.jpg` (once approved) | Boot logo with the owner's two cars | The owner wants it kept through every update |
 
 ### How a switch works
 - The key is the VIN, or the fingerprint if the VIN can't be read. If it is unreadable once, the profile saved for that model is reused.
@@ -60,7 +64,8 @@ that later commits remove.
 `CalibrationParams`, `LiveParameters` (steer ratio, stiffness, centering), `LiveDelay`, `LiveTorqueParameters` (auto tune), and the Curve Speed
 Control values. `CarParamsPersistent` must travel with them: the learners compare it with the current car and drop their values if it differs.
 - Suburban: torque control. GM isn't in torqued's `ALLOWED_CARS`, so auto tune is only used because "Force Auto Tune" is on.
-- RAV4: PID control, so `LiveTorqueParameters` stays empty and "Force Auto Tune" does nothing. That is not a fault.
+- RAV4: angle control (LTA, `steerControlType` angle, logged as `angleState`), so `LiveTorqueParameters` stays empty and "Force Auto Tune"
+  does nothing. That is not a fault. PID or torque tuning advice for other RAV4s doesn't apply to this one.
 
 ## Speed control
 - **Suburban:** the driver sets the speed with the truck's cruise and does all the braking. Keep "Disable openpilot Longitudinal Control" off:
@@ -78,6 +83,21 @@ camera harness.
 - The panda allows only one MAIN press per startup, so a parked test proves nothing.
 - `FrogAi/FrogPilot` branch `FrogPilot-GM-CSLC` presses buttons on the camera bus, only for GM cars that have adaptive cruise. It leaves this truck out.
 - Only try again if someone reports it working on the same truck and harness.
+
+### RAV4: pull into the turn after a corner
+- Cause: the angle command may only unwind at `ANGLE_RATE_LIMIT_DOWN` (18 deg/s at 5 m/s, 13 deg/s from 25 m/s). The wheel returns faster, so
+  the old command drags it back into the turn. On a recorded drive 9 degrees was wanted while 33 was sent.
+- The panda enforces the same limit. Never raise it. The PID integrator resets proposed for openpilot don't apply: this car has no integrator.
+- Fix: when the command is over 5 degrees further into the turn than both the wheel and the desired angle, drop the request. The command
+  then follows the wheel, which the panda requires while inactive, and steering resumes from there.
+- It must not react when the driver turns hard the other way, so a wheel far past the desired angle is left alone.
+- Replay of that drive: 3.5 s of dragging in the corner exits became 0, with no extra panda violations and all other messages the same.
+- FrogPilot 0.10.3 still has the same limit and no fix. There the file is `opendbc_repo/opendbc/car/toyota/carcontroller.py`.
+
+### Boot logo
+- `update_boot_logo()` copies `frogpilot_boot_logo.jpg` to `/usr/comma/bg.jpg` at startup when it differs, so replacing that one file is enough.
+  It shows from the second start after an install. 0.10.3 uses the same file and name.
+- The file must be a 1080 x 2160 JPEG with the picture turned 90 degrees clockwise. Every new release brings FrogPilot's own back: put ours in again.
 
 ## Full backup and restore
 `comma_backup.py` runs on the owner's computer. It includes the car in use, every other car, calibration and auto tune.
@@ -144,6 +164,7 @@ python3 test_prepared_settings.py $R      (same)
 python3 test_curve_reload.py      $R
 python3 test_gm_buttons.py        $R
 python3 test_speed_presses_off.py $R
+python3 test_rav4_unwind.py       $R
 ```
 With the comma on and the car off. It works in a temporary folder and changes nothing real:
 ```
