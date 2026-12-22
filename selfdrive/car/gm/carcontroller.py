@@ -7,7 +7,8 @@ from opendbc.can.packer import CANPacker
 from panda import ALTERNATIVE_EXPERIENCE
 from openpilot.selfdrive.car import apply_driver_steer_torque_limits, create_gas_interceptor_command
 from openpilot.selfdrive.car.gm import gmcan
-from openpilot.selfdrive.car.gm.values import DBC, CanBus, CarControllerParams, CruiseButtons, GMFlags, CC_ONLY_CAR, SDGM_CAR, EV_CAR, CAMERA_ACC_CAR
+from openpilot.selfdrive.car.gm.held_buttons import HeldButton, wanted_button
+from openpilot.selfdrive.car.gm.values import DBC, CanBus, CarControllerParams, CruiseButtons, GMFlags, CC_ONLY_CAR, SDGM_CAR, EV_CAR, CAMERA_ACC_CAR, HELD_BUTTON_CAR
 from openpilot.selfdrive.car.interfaces import CarControllerBase
 from openpilot.selfdrive.controls.lib.drive_helpers import apply_deadzone
 from openpilot.selfdrive.controls.lib.vehicle_model import ACCELERATION_DUE_TO_GRAVITY
@@ -36,6 +37,7 @@ class CarController(CarControllerBase):
     self.frame = 0
     self.last_steer_frame = 0
     self.last_button_frame = 0
+    self.held_button = HeldButton() if CP.carFingerprint in HELD_BUTTON_CAR and CP.flags & GMFlags.CC_LONG.value else None
     self.cancel_counter = 0
 
     self.lka_steering_cmd_counter = 0
@@ -157,7 +159,7 @@ class CarController(CarControllerBase):
 
         idx = (self.frame // 4) % 4
 
-        if self.CP.flags & GMFlags.CC_LONG.value:
+        if self.CP.flags & GMFlags.CC_LONG.value and self.held_button is None:
           if CC.longActive and CS.out.vEgo > self.CP.minEnableSpeed:
             # Using extend instead of append since the message is only sent intermittently
             can_sends.extend(gmcan.create_gm_cc_spam_command(self.packer_pt, self, CS, actuators, frogpilot_toggles.is_metric))
@@ -210,8 +212,20 @@ class CarController(CarControllerBase):
       if self.CP.networkLocation == NetworkLocation.gateway and self.frame % self.params.ADAS_KEEPALIVE_STEP == 0:
         can_sends += gmcan.create_adas_keepalive(CanBus.POWERTRAIN)
 
+      if self.held_button is not None:
+        # Runs every frame, since the wheel's messages come faster than the 25Hz block above
+        button = CruiseButtons.INIT
+        if CS.out.cruiseState.enabled:
+          if not CC.enabled:
+            button = CruiseButtons.CANCEL
+          elif CC.longActive and CS.out.vEgo > self.CP.minEnableSpeed and CS.cruise_buttons in (CruiseButtons.INIT, CruiseButtons.UNPRESS):
+            # Never presses against the driver's own hand on the buttons
+            button = wanted_button(CS.out.vEgo, CS.out.cruiseState.speed, actuators.accel, hud_v_cruise, self.CP.minEnableSpeed, frogpilot_toggles.is_metric)
+        if self.held_button.update(self.frame, CS.buttons_counter, button):
+          can_sends.append(gmcan.create_buttons(self.packer_pt, self.CP, CanBus.POWERTRAIN, (CS.buttons_counter + 1) % 4, button))
+
       # TODO: integrate this with the code block below?
-      if (
+      elif (
           (self.CP.flags & GMFlags.PEDAL_LONG.value)  # Always cancel stock CC when using pedal interceptor
           or (self.CP.flags & GMFlags.CC_LONG.value and not CC.enabled)  # Cancel stock CC if OP is not active
       ) and CS.out.cruiseState.enabled:

@@ -328,6 +328,8 @@ CAMERA_ACC_CAR.update(CC_ONLY_CAR)
 # The K2 trucks without ACC offset their cruise button frames' checksum by counter
 # tsviper fork: this owner's Suburban doesn't. Its own button frames use the standard checksum and it ignored the offset ones.
 K2_CC_CAR = {CAR.GMC_YUKON_CC}
+# tsviper fork: ignores a press that lasts a single frame, so presses are held like a person's
+HELD_BUTTON_CAR = {CAR.CHEVROLET_SUBURBAN_CC}
 
 STEER_THRESHOLD = 1.0
 
