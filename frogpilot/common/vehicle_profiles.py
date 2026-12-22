@@ -10,6 +10,9 @@ Each car gets a profile folder keyed by its VIN (or its fingerprint when the VIN
   /data/vehicle_profiles/<key>/profile.json   human readable info
   /data/vehicle_profiles/active               key of the car the current settings belong to ("switching:<key>" mid-swap)
 
+Optional, put there by hand before a car's first start:
+  /data/vehicle_profiles_prepared/<car model>/   a "Settings Backups" folder that car starts with, instead of the last car's
+
 At startup, after the car is identified and before anything else learns which car it is, switch_vehicle_profile()
 compares the car with the active one. Same car: nothing happens. Different car: the current state is saved into the
 previous car's profile, then this car's profile is loaded (or calibration starts fresh for a car seen for the first time).
@@ -264,20 +267,39 @@ def load_profile(params, key, settings_keys, root=PROFILES_PATH, params_cache=No
         # Without its own value, a leftover factory value would make FrogPilot use 0 instead of this car's default
         _remove_setting(params, f"{k}Stock", params_cache)
 
-  for setting, value in settings.items():
-    if setting not in settings_keys:
-      continue
-    if value:
-      if params.get(setting) != value:
-        params.put(setting, value)
-    else:
-      _remove_setting(params, setting, params_cache)
+  apply_settings(params, {k: v for k, v in settings.items() if k in settings_keys}, params_cache)
 
   calibration_dir = profile / "calibration"
   for k in PROFILE_CAR_KEYS + CAR_STOCK_KEYS:
     path = calibration_dir / k
     if path.is_file():
       params.put(k, path.read_bytes())
+
+
+def read_prepared_settings(candidate, root, settings_keys):
+  """Settings put on the device ahead of time for a car that hasn't been seen yet, or {} if there are none for this one"""
+  # Next to the profiles, not inside, so it's never mistaken for one
+  folder = root.with_name(f"{root.name}_prepared") / str(candidate)
+  if not candidate or not folder.is_dir():
+    return {}
+  try:
+    settings = _read_settings(folder)
+    if settings.get("CarModel") != str(candidate).encode():
+      _log(f"prepared settings for {candidate} belong to another car, ignored")
+      return {}
+    return {k: v for k, v in settings.items() if k in settings_keys}
+  except Exception:
+    cloudlog.exception("vehicle_profiles: could not read the prepared settings")
+    return {}
+
+
+def apply_settings(params, settings, params_cache=None):
+  for setting, value in settings.items():
+    if value:
+      if params.get(setting) != value:
+        params.put(setting, value)
+    else:
+      _remove_setting(params, setting, params_cache)
 
 
 def reset_calibration(params, params_cache=None):
@@ -352,11 +374,14 @@ def switch_vehicle_profile(params, vin, candidate, root=PROFILES_PATH, settings_
       load_profile(params, new_key, settings_keys, root, params_cache)
       _log(f"switched from {active_key} to {new_key} ({candidate}), profile loaded")
     else:
-      # Never seen this car: keep the general toggles as a starting point, but nothing that belongs to the other car
+      # Never seen this car: use the settings prepared for it, or keep the general toggles as a starting point.
+      # Either way, nothing that belongs to the other car stays.
+      prepared = read_prepared_settings(candidate, root, settings_keys)
       reset_calibration(params, params_cache)
       reset_car_settings(params, params_cache)
+      apply_settings(params, prepared, params_cache)
       save_profile(params, new_key, settings_keys, candidate, root)
-      _log(f"switched from {active_key} to new car {new_key} ({candidate}), calibration reset")
+      _log(f"switched from {active_key} to new car {new_key} ({candidate}), calibration reset{', prepared settings loaded' if prepared else ''}")
 
     write_active(new_key, root)
     return True
