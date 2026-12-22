@@ -45,7 +45,7 @@ that later commits remove.
 | 5 | `selfdrive/controls/lib/events.py`, `selfdrive/controls/controlsd.py`, `frogpilot/controls/lib/frogpilot_events.py` | Welcome alert: title "<car> profile loaded", then calibration and who controls the speed, or a reboot request | The owner wants to see which car loaded |
 | 6 | `selfdrive/car/gm/values.py` | `K2_CC_CAR` leaves out the Suburban | This truck's own buttons use the standard checksum |
 | 7 | `selfdrive/car/gm/values.py`, `selfdrive/car/gm/carcontroller.py` | `NO_SPEED_BUTTON_CAR`: no set speed presses on the Suburban | The truck ignores them, see below |
-| 8 | `selfdrive/car/toyota/carcontroller.py` | `LtaUnwind`: lets go of the steering for up to half a second after a corner | The RAV4 kept pulling into the turn, see below |
+| 8 | `selfdrive/car/toyota/carcontroller.py` | `LtaUnwind`: lets go of the steering for up to half a second after a corner the driver steered or helped with | The RAV4 kept pulling into the turn, see below |
 | 9 | `frogpilot/assets/other_images/frogpilot_boot_logo.jpg` | Boot logo with the owner's two cars | The owner wants it kept through every update |
 
 ### How a switch works
@@ -90,8 +90,16 @@ camera harness.
 - The panda enforces the same limit. Never raise it. The PID integrator resets proposed for openpilot don't apply: this car has no integrator.
 - Fix: when the command is over 5 degrees further into the turn than both the wheel and the desired angle, drop the request. The command
   then follows the wheel, which the panda requires while inactive, and steering resumes from there.
-- It must not react when the driver turns hard the other way, so a wheel far past the desired angle is left alone.
+- The owner wants it only after corners they steer or help with, never in lane keeping, on highways or in corners openpilot takes alone.
+  So the driver must have pushed the wheel into the turn, past 30 degrees, in the last 2 seconds, and it never starts above 40 mph.
+- Check the 30 degrees with `steeringAngleDeg` alone. The torque sensor's offset can be large and made a highway curve look like a corner.
+- It must not react when the driver turns the other way or into a corner (command near center, wheel already turned). An early version did.
 - Replay of that drive: 3.5 s of dragging in the corner exits became 0, with no extra panda violations and all other messages the same.
+  The replay ran the old and new `CarController` on the recorded `carState` and `carControl`, on the comma. Do this again after any change:
+  it found mistakes the tests missed.
+- Open question for the first drives: does the steering computer accept several short releases in one corner? Look for `steerFaultTemporary`.
+- More turning force isn't possible: the panda limits the angle rate, 1500 of motor torque, 150 of driver torque and 95 degrees.
+- openpilot 0.11 moved the 2019-21 RAV4 to torque control. This model stays on angle control, in 1.0 too.
 - FrogPilot 0.10.3 still has the same limit and no fix. There the file is `opendbc_repo/opendbc/car/toyota/carcontroller.py`.
 
 ### Boot logo
