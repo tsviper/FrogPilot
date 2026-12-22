@@ -1,67 +1,152 @@
-# Vehicle profiles: handoff notes
+# tsviper fork: handoff notes
 
-Notes only. This branch is separate from `FrogPilot` so nothing here reaches the comma.
+Read this first. This branch holds notes, tests and tools only. It is separate from `FrogPilot`, so nothing here reaches the comma.
 
 ## Goal
-Move one comma device between two cars (a Toyota and a GM) with each car's FrogPilot toggles and calibration
-loading automatically at startup.
+One comma 3X moves between two cars, a Chevrolet Suburban without adaptive cruise (`CHEVROLET_SUBURBAN_CC`) and a Toyota RAV4 Hybrid
+(`TOYOTA_RAV4_TSS2_2023`). Each car's FrogPilot settings, calibration and learned values load by themselves at startup.
+The owner isn't a coder: explain things simply and give steps they can follow.
 
-This repository is public. Never commit VINs, names, locations, keys, backups, logs or settings from a real device.
-The VINs in the tests are made up.
+## Rules
+1. **Ask the owner before pushing to `FrogPilot`.** The comma updates from that branch. Work on another branch.
+2. This repository is public. Never commit VINs, names, locations, addresses, keys, backups, logs or settings from a real device.
+   The VINs in the tests are made up.
+3. Make a full backup (below) before every upgrade, reinstall or reset.
+4. Keep the branch name `FrogPilot`: FrogPilot's code treats that name as the release channel.
+5. Never create a repository named `openpilot` on this account. The installer (`installer.comma.ai/tsviper/FrogPilot`) always clones that
+   name, and it works only because GitHub forwards it here. If that breaks, an install sits at 0%.
+6. Never bypass the panda's safety rules.
+7. The release is prebuilt: Python changes only, and no new `Params` names, because they are compiled in. That is why profiles are plain files.
 
-## State (Dec 21, 2026)
-- The patch is the three commits on branch `FrogPilot` on top of FrogPilot's Oct 31, 2026 release (`2f6c13c`): the original
-  one, the fixes that keep each car's data apart, and the Suburban cruise button checksum.
-- Offline tests pass, including a power cut at every step of a swap. The original commit ran on a comma 3X in the Suburban:
-  profile created, calibration saved, steering worked. NOT yet tested: the two later commits, and any swap to the Toyota.
-- The device installs and updates from `installer.comma.ai/tsviper/FrogPilot`.
-  That installer always clones a repository named `openpilot`. `tsviper/openpilot` works only because GitHub forwards it to
-  this one, so never create another repository with that name. A missing one looks like an install stuck at 0%.
-  Anything pushed to `FrogPilot` can reach the car. Develop on another branch and push there only when the owner agrees.
+## State (Dec 22, 2026)
+Base: FrogPilot's Oct 31, 2026 release, commit `2f6c13c` (openpilot 0.9.7). Everything after it on `FrogPilot` is ours.
 
-## How it works
-| File | Change |
+| Checked | Result |
 | --- | --- |
-| `frogpilot/common/vehicle_profiles.py` | New. Saves, loads and switches profiles in `/data/vehicle_profiles/<VIN>/` |
-| `selfdrive/car/car_helpers.py` | `get_car()` switches profile right after fingerprinting, before `CarModel` is read, then reloads toggles |
-| `selfdrive/locationd/calibrationd.py` | Waits for `CarParams` so it reads the right car's calibration |
-| `selfdrive/controls/lib/events.py` | Startup alert shows "<car> profile loaded" |
+| Suburban: profile, calibration, steering | Works on the road |
+| First switch, Suburban to RAV4, with prepared settings | Works in the real car: all settings loaded, calibrated, steered |
+| Suburban's learned values saved during that switch | Yes, read back from the device |
+| Switching back to the Suburban | Passes on the comma in a temporary folder. Not yet confirmed in the truck |
+| Restore after a wipe | Passes on the comma in a temporary folder, both cars. Never needed for real yet |
+| Welcome title with the car's name | Ran on the comma against both cars' data. Not on `FrogPilot` yet: waiting for the owner's OK |
 
-- Key is the VIN, or the fingerprint if the VIN is unreadable. `active` holds the last car's key.
-- Same car: no change. Different car: save the old car's state, load the new car's.
-- First time in a car: keep general toggles, clear calibration, forced car model and steering tuning.
-- `active` reads `switching:<key>` during a swap. An unfinished swap is redone at the next start, and its mixed state is never saved.
-- VIN unreadable once: the profile already saved for that model is reused.
-- API keys, favorites and other `SECRET_KEYS` are shared by both cars.
-- Any error is caught and startup continues with the current settings.
+## What we changed, and why
+See all of it with `git diff 2f6c13c origin/FrogPilot`. Use this net difference, not the single commits: some of those were experiments
+that later commits remove.
 
-## Constraints
-- The release is prebuilt. Keep changes Python only.
-- Param names are compiled in, so new `Params` keys cannot be added. That is why profiles are plain files.
-- Keep the branch name `FrogPilot`: FrogPilot's code treats that name as the release channel.
-- Do not commit `__pycache__`.
-- Uninstalling erases `/data`, including `/data/toggle_backups` and the profiles. Copy them off first.
+| # | File | Change | Needed because |
+| --- | --- | --- | --- |
+| 1 | `frogpilot/common/vehicle_profiles.py` (new) | Saves, loads and switches profiles | The feature itself |
+| 2 | `selfdrive/car/car_helpers.py` | `get_car()` switches right after `fingerprint()`, before `CarModel` is read, then reloads the toggles and re-reads the alpha longitudinal switch | This is the first moment the VIN is known. Any later and the new car overwrites the old car's settings |
+| 3 | `selfdrive/locationd/calibrationd.py` | Waits for `CarParams` before reading the calibration | Otherwise it starts with the previous car's |
+| 4 | `frogpilot/frogpilot_process.py`, `frogpilot/controls/lib/curve_speed_controller.py` | Reads the learned curves again once the car is known | They were loaded before the switch |
+| 5 | `selfdrive/controls/lib/events.py`, `selfdrive/controls/controlsd.py`, `frogpilot/controls/lib/frogpilot_events.py` | Welcome alert: title "<car> profile loaded", then calibration and who controls the speed, or a reboot request | The owner wants to see which car loaded |
+| 6 | `selfdrive/car/gm/values.py` | `K2_CC_CAR` leaves out the Suburban | This truck's own buttons use the standard checksum |
+| 7 | `selfdrive/car/gm/values.py`, `selfdrive/car/gm/carcontroller.py` | `NO_SPEED_BUTTON_CAR`: no set speed presses on the Suburban | The truck ignores them, see below |
 
-## Known gaps to look at
-1. The driving model, High-Quality Recording and Konik server start before the car is identified. After a swap they stay on
-   the previous car's choice for that drive, and the startup alert asks for a reboot. Using the same model in both cars avoids it.
-2. The parts that need the comma's compiled code (`FrogPilotVariables`, `controlsd`, `frogpilot_process`) are not run by the
-   tests. Only a real device exercises them.
-3. FrogPilot's settings backups leave out the alpha longitudinal switch and factory tuning values. Profiles include them.
+### How a switch works
+- The key is the VIN, or the fingerprint if the VIN can't be read. If it is unreadable once, the profile saved for that model is reused.
+- Same car: nothing happens. Different car: save the old car's live values, mark `switching:<key>`, load the new car's, mark it active.
+- A car's newest values are only in the live params until the comma moves to another car. An empty-looking profile for the car in use is normal.
+- An unfinished switch is redone at the next start, and its mixed state is never saved. Any error is caught and startup goes on.
+- A car's first start loads `/data/vehicle_profiles_prepared/<car model>/` if it exists (a FrogPilot settings backup folder, with `NoUploads`
+  written as `1`: the value `True` found in the owner's zips reads as off). Without it, general toggles are kept and calibration, forced
+  car model and steering tuning are cleared.
+- `SECRET_KEYS` (map keys, favorites) are shared by all cars and are in neither the profiles nor the full backup.
+- The driving model, video quality, Konik, upload and logging settings start before the car is known. If they differ between the cars, the
+  alert asks for a reboot. They are the same in both cars today.
 
-## Suburban cruise buttons
-FrogPilot adds an offset to the button checksum for K2 trucks without adaptive cruise. The owner's Suburban uses the standard
-checksum and ignored the offset presses, so `K2_CC_CAR` leaves it out here. Keep that when moving to a new release.
-Speed control on this car needs "Disable openpilot Longitudinal Control" off, works above about 24 mph and can't brake.
+### Learned values, per car
+`CalibrationParams`, `LiveParameters` (steer ratio, stiffness, centering), `LiveDelay`, `LiveTorqueParameters` (auto tune), and the Curve Speed
+Control values. `CarParamsPersistent` must travel with them: the learners compare it with the current car and drop their values if it differs.
+- Suburban: torque control. GM isn't in torqued's `ALLOWED_CARS`, so auto tune is only used because "Force Auto Tune" is on.
+- RAV4: PID control, so `LiveTorqueParameters` stays empty and "Force Auto Tune" does nothing. That is not a fault.
 
-## Updating to a new FrogPilot release
-Fetch `FrogAi/FrogPilot`, branch from the new release, cherry-pick the patch commits, fix conflicts, run the tests,
-then push. FrogPilot on openpilot 1.0 is a rebuild, so expect to rework the hooks then.
+## Speed control
+- **Suburban:** the driver sets the speed with the truck's cruise and does all the braking. Keep "Disable openpilot Longitudinal Control" off:
+  engaging relies on the CC-only code path. The truck may ignore openpilot's cancel button too.
+- **RAV4:** Toyota's own adaptive cruise. openpilot could only take over through the alpha switch, which disables the radar and normally
+  automatic emergency braking. Leave it off.
 
-## Run the tests
-`python3 test_vehicle_profiles.py /path/to/FrogPilot/frogpilot/common/vehicle_profiles.py`
-`python3 test_power_loss.py /path/to/FrogPilot/frogpilot/common/vehicle_profiles.py`
-`python3 test_reboot_prompt.py /path/to/FrogPilot/frogpilot/common/vehicle_profiles.py`
-`python3 test_car_switching.py /path/to/FrogPilot` (optionally add two settings backup zips, which must never be committed)
-`python3 test_curve_reload.py /path/to/FrogPilot`
-`python3 test_gm_buttons.py /path/to/FrogPilot`
+### Suburban cruise buttons: already tried, don't repeat
+FrogPilot can press the cruise buttons to follow the car ahead ("redneck cruise"). It never worked on this truck, with the stock comma 3X
+camera harness.
+- The offset checksum was ignored. Single presses, six-message held presses (`72e0704`) and the eight timings of a road test (`269f600`: up to
+  six messages between two of the truck's, and a counter of its own) were ignored too: 129 presses, none blocked by the panda, no reaction.
+- The messages were identical to the driver's own. The set speed follows the driver's press within about 0.15 s.
+- No other message on the bus was found that carries the press. The likely reason is that the engine computer gets the buttons another way.
+- The panda allows only one MAIN press per startup, so a parked test proves nothing.
+- `FrogAi/FrogPilot` branch `FrogPilot-GM-CSLC` presses buttons on the camera bus, only for GM cars that have adaptive cruise. It leaves this truck out.
+- Only try again if someone reports it working on the same truck and harness.
+
+## Full backup and restore
+`comma_backup.py` runs on the owner's computer. It includes the car in use, every other car, calibration and auto tune.
+FrogPilot's own backups have the current car's settings only.
+```
+python3 comma_backup.py backup  <comma address> <folder>
+python3 comma_backup.py check   <comma address> <backup file>
+python3 comma_backup.py restore <comma address> <backup file>
+```
+- The comma must be on, the car off, and SSH enabled. The files contain VINs: keep them out of git. The owner keeps them with their other
+  comma files, next to a copy of the tool.
+- After a wipe: install, enable SSH and add the GitHub key again, restore, then start the car. The restore removes `active`, so the next start
+  loads the profile of whichever car the comma is in. It also works if the wiped comma was already started once.
+- The replaced profiles stay in `/data/vehicle_profiles_before_restore` until the next restore.
+- Not included: driving models and themes (they download again), map keys, Tailscale, Wi-Fi and recordings.
+- Moving the comma's mount means calibrating again, whatever is restored.
+
+## Upgrading to a new FrogPilot release
+Check `FrogAi/FrogPilot` branch `FrogPilot`. If its newest commit is still `2f6c13c`, there is nothing to do.
+
+1. Make a full backup.
+2. Branch from the new release. Never merge: every release is one fresh commit.
+3. Try the net change:
+   `git diff 2f6c13c origin/FrogPilot > ours.patch`, then `git apply --3way ours.patch` on the new branch.
+   - If it applies, read each hook in its new surroundings anyway.
+   - If the files are gone, it is the rebuild below: port change by change from the table above.
+4. Run every test here. Update a test only when FrogPilot really moved something, never just to make it pass.
+5. Check for private information, ask the owner, push to `FrogPilot`, let them install while parked, then check on the device: the commit, the
+   profile, calibration, that all processes run, and both cars' settings.
+6. If the profiles didn't survive, restore the backup.
+7. Update the base commit in this file.
+
+### The rebuild (openpilot 0.10.3, seen Dec 22, 2026 on `FrogPilot-Testing`, `2c26c8c`)
+The patch does NOT apply there. Four of our files moved and the rest changed around our lines. It is a port of about 480 lines, most of them in
+`vehicle_profiles.py`. Expect real work and a careful parked test, not a copy. Places found, which may still move before the release:
+
+| Ours | There |
+| --- | --- |
+| `get_car()` hook | `opendbc_repo/opendbc/car/car_helpers.py`, after `fingerprint()` and before `params.get("CarModel")`. It is called from `selfdrive/car/card.py`, which already read `AlphaLongitudinalEnabled` and `CarParamsCache` by then: check both for the previous car's values |
+| Startup alert | `selfdrive/selfdrived/events.py` (`custom_startup_alert`, extra `personality` argument), added in `selfdrive/selfdrived/selfdrived.py` |
+| Welcome alert seen check | `frogpilot_events.py` now goes by the alert's type, so our `is_startup_alert` is probably not needed |
+| Curve reload | `frogpilot/frogpilot_process.py`, at `waiting_for_car_params` |
+| `calibrationd.py` wait | Same file, changed around it |
+| GM changes | `opendbc_repo/opendbc/car/gm/values.py` and `carcontroller.py`. `K2_CC_CAR` still contains the Suburban, so take it out again |
+
+Known traps there:
+- `Params.get()` looks typed (text, numbers, JSON) instead of always bytes. `vehicle_profiles.py` compares and stores bytes, so rework its
+  reads and writes, and convert what profiles saved by 0.9.7 contain.
+- `ExperimentalLongitudinalEnabled` is now `AlphaLongitudinalEnabled`.
+- `LiveParametersV2` is a new learned value: add it to `CALIBRATION_KEYS`. Check for others.
+- `frogpilot_backups.py` no longer has `read_settings_backup`, which translates renamed settings. Find what replaced it.
+- `get_frogpilot_toggles` and how toggles reach other processes changed: rework `reload_toggles`.
+- Auto tune comes back only if torqued's `VERSION`, the fingerprint and the car's base tuning are unchanged. Calibration may start over by design.
+  Tell the owner that before they upgrade. Settings should carry over either way.
+
+## Tests
+On a computer, with `R` as the path to a checkout of the code:
+```
+python3 test_vehicle_profiles.py  $R/frogpilot/common/vehicle_profiles.py
+python3 test_power_loss.py        $R/frogpilot/common/vehicle_profiles.py
+python3 test_reboot_prompt.py     $R/frogpilot/common/vehicle_profiles.py
+python3 test_car_switching.py     $R      (optional: two settings backup zips, which must never be committed)
+python3 test_prepared_settings.py $R      (same)
+python3 test_curve_reload.py      $R
+python3 test_gm_buttons.py        $R
+python3 test_speed_presses_off.py $R
+```
+With the comma on and the car off. It works in a temporary folder and changes nothing real:
+```
+python3 test_backup_on_comma.py <comma address> <backup file>
+```
+The tests don't run `controlsd`, `frogpilot_process` or the screen. Only a real device exercises those.
