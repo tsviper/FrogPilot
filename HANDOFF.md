@@ -28,7 +28,7 @@ Base: FrogPilot's Oct 31, 2026 release, commit `2f6c13c` (openpilot 0.9.7). Ever
 | Suburban's learned values saved during that switch | Yes, read back from the device |
 | Switching back to the Suburban | Passes on the comma in a temporary folder. Not yet confirmed in the truck |
 | Restore after a wipe | Passes on the comma in a temporary folder, both cars. Never needed for real yet |
-| Welcome title with the car's name | Ran on the comma against both cars' data. Not on `FrogPilot` yet: waiting for the owner's OK |
+| Welcome title with the car's name | Ran on the comma against both cars' data. On `FrogPilot`, not yet seen on screen |
 
 ## What we changed, and why
 See all of it with `git diff 2f6c13c origin/FrogPilot`. Use this net difference, not the single commits: some of those were experiments
