@@ -161,6 +161,11 @@ Known traps there:
 - Auto tune comes back only if torqued's `VERSION`, the fingerprint and the car's base tuning are unchanged. Calibration may start over by design.
   Tell the owner that before they upgrade. Settings should carry over either way.
 
+## Checking the comma over SSH
+Never run `git status` or anything else that writes inside `/data/openpilot/.git` on the device. The launcher skips a downloaded update, without
+saying so, if anything in `.git` is newer than `.overlay_init`. Use `git rev-parse HEAD` (reads only), or set `GIT_OPTIONAL_LOCKS=0`. If an
+install is skipped, check, download and install again after the restart.
+
 ## Tests
 On a computer, with `R` as the path to a checkout of the code:
 ```
