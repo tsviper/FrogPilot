@@ -152,6 +152,10 @@ The patch does NOT apply there. Four of our files moved and the rest changed aro
 | GM changes | `opendbc_repo/opendbc/car/gm/values.py` and `carcontroller.py`. `K2_CC_CAR` still contains the Suburban, so take it out again |
 
 Known traps there:
+- openpilot 1.0 resets the calibration as soon as the device moves to a different car (commaai/openpilot #39171, #39172). That may undo our
+  restored calibration: check which runs first, and that the restored one survives.
+- The operating system belongs to the release: 0.9.7 needs AGNOS 10.1, the testing branch 16, openpilot 1.0 needs 20.8 (which starts about 3 times
+  faster). Don't put a newer one under 0.9.7: the prebuilt files are made for 10.1, and the launcher reinstalls the version it expects.
 - `Params.get()` looks typed (text, numbers, JSON) instead of always bytes. `vehicle_profiles.py` compares and stores bytes, so rework its
   reads and writes, and convert what profiles saved by 0.9.7 contain.
 - `ExperimentalLongitudinalEnabled` is now `AlphaLongitudinalEnabled`.
