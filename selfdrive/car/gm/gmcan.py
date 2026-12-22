@@ -4,7 +4,7 @@ from openpilot.selfdrive.car import make_can_msg
 from openpilot.selfdrive.car.gm.values import CAR, CruiseButtons, CanBus, K2_CC_CAR
 
 
-def create_buttons(packer, CP, bus, idx, button):
+def create_buttons(packer, CP, bus, idx, button, offset_checksum=False):
   values = {
     "ACCButtons": button,
     "RollingCounter": idx,
@@ -18,7 +18,7 @@ def create_buttons(packer, CP, bus, idx, button):
   checksum -= 2 * values["DistanceButton"]
 
   # FrogPilot variables
-  if CP.carFingerprint in K2_CC_CAR:
+  if CP.carFingerprint in K2_CC_CAR or offset_checksum:
     checksum += 0x7e0 + 0x40 * (idx // 2)
 
   values["SteeringButtonChecksum"] = checksum
