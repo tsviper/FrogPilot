@@ -29,7 +29,8 @@ Base: FrogPilot's Oct 31, 2026 release, commit `2f6c13c` (openpilot 0.9.7). Ever
 | Switching back to the Suburban | Works in the truck: all 294 settings, calibration, auto tune, delay and steer ratio came back exactly |
 | Restore after a wipe | Passes on the comma in a temporary folder, both cars. Never needed for real yet |
 | Welcome title with the car's name | Ran on the comma against both cars' data. On `FrogPilot`, not yet seen on screen |
-| RAV4 pull after a corner | Fix built and replayed on a recorded drive. Installed on the device (`3204561`), not yet driven |
+| RAV4 pull after a corner | Works on the road (`3204561`, two drives, up to 53 mph) |
+| RAV4 "Steering Temporarily Unavailable" after a corner | Fix (`bdebf25`) replayed on all RAV4 drives. On `FrogPilot`, not yet driven |
 | Boot logo with both cars | Installed and copied to `/usr/comma/bg.jpg` |
 
 ## What we changed, and why
@@ -46,7 +47,8 @@ that later commits remove.
 | 6 | `selfdrive/car/gm/values.py` | `K2_CC_CAR` leaves out the Suburban | This truck's own buttons use the standard checksum |
 | 7 | `selfdrive/car/gm/values.py`, `selfdrive/car/gm/carcontroller.py` | `NO_SPEED_BUTTON_CAR`: no set speed presses on the Suburban | The truck ignores them, see below |
 | 8 | `selfdrive/car/toyota/carcontroller.py` | `LtaUnwind`: lets go of the steering for up to half a second after a corner the driver steered or helped with | The RAV4 kept pulling into the turn, see below |
-| 9 | `frogpilot/assets/other_images/frogpilot_boot_logo.jpg` | Boot logo with the owner's two cars | The owner wants it kept through every update |
+| 9 | `selfdrive/car/toyota/carcontroller.py` | `LtaFastWheel`: lets go of the steering while the wheel spins fast | The power steering locked openpilot out for 2 seconds, see below |
+| 10 | `frogpilot/assets/other_images/frogpilot_boot_logo.jpg` | Boot logo with the owner's two cars | The owner wants it kept through every update |
 
 ### How a switch works
 - The key is the VIN, or the fingerprint if the VIN can't be read. If it is unreadable once, the profile saved for that model is reused.
@@ -97,10 +99,21 @@ camera harness.
 - Replay of that drive: 3.5 s of dragging in the corner exits became 0, with no extra panda violations and all other messages the same.
   The replay ran the old and new `CarController` on the recorded `carState` and `carControl`, on the comma. Do this again after any change:
   it found mistakes the tests missed.
-- Open question for the first drives: does the steering computer accept several short releases in one corner? Look for `steerFaultTemporary`.
+- The steering computer accepts several short releases in one corner. The first drives had some, without a fault caused by them.
 - More turning force isn't possible: the panda limits the angle rate, 1500 of motor torque, 150 of driver torque and 95 degrees.
 - openpilot 0.11 moved the 2019-21 RAV4 to torque control. This model stays on angle control, in 1.0 too.
 - FrogPilot 0.10.3 still has the same limit and no fix. There the file is `opendbc_repo/opendbc/car/toyota/carcontroller.py`.
+
+### RAV4: "Steering Temporarily Unavailable" after a corner
+- Cause: the wheel moves at 100 deg/s or more, usually spinning back after a corner, while LTA is requested. After 0.33 to 0.39 seconds
+  `LTA_STATE` goes to 21 or 25, then 9 for 2 seconds. Seen 11 times in three drives, 2 of them before `LtaUnwind` existed.
+- Some fast stretches with the request on lasted up to 1.7 seconds without a fault. With the request off there was never one, up to 3.9 seconds.
+- openpilot already avoids this for torque steering (`common_fault_avoidance`), but not for angle steering.
+- Fix: after 0.2 seconds at 100 deg/s or more, drop the request for at least 0.1 seconds and until the wheel is slower. It has no speed
+  limit or driver check: the command itself is limited to 18 deg/s, so lane keeping never gets there.
+- Replay of all three drives: longest fast stretch with the request on 1.68 s before, 0.18 s after. No extra panda violations, no change
+  above 40 mph.
+- To check after a drive: `steerFaultTemporary` in `carState` should stay false in corners.
 
 ### Boot logo
 - `update_boot_logo()` copies `frogpilot_boot_logo.jpg` to `/usr/comma/bg.jpg` at startup when it differs, so replacing that one file is enough.
@@ -182,6 +195,7 @@ python3 test_curve_reload.py      $R
 python3 test_gm_buttons.py        $R
 python3 test_speed_presses_off.py $R
 python3 test_rav4_unwind.py       $R
+python3 test_rav4_fast_wheel.py   $R
 ```
 With the comma on and the car off. It works in a temporary folder and changes nothing real:
 ```
