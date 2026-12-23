@@ -123,6 +123,13 @@ camera harness.
 ## Full backup and restore
 `comma_backup.py` runs on the owner's computer. It includes the car in use, every other car, calibration and auto tune.
 FrogPilot's own backups have the current car's settings only.
+
+Files are named `MyFork-Full-Backup-<date>-<time>.tar.gz`, so the owner can tell them from FrogPilot's own. The owner keeps them in a folder
+called "My Fork (tsviper) Backups" on their computer, with a read-me that lists each one. After a new backup, add a line for it there. They
+only work with this fork, and they never go into the repository.
+
+If SSH says the comma's host key changed, it may only be an old entry for that address. Make sure it is the owner's comma before continuing.
+`COMMA_SSH_OPTIONS` passes extra options to `ssh`, for example another `UserKnownHostsFile`.
 ```
 python3 comma_backup.py backup  <comma address> <folder>
 python3 comma_backup.py check   <comma address> <backup file>

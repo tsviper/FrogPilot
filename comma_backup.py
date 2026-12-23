@@ -112,7 +112,7 @@ def main():
   with tarfile.open(fileobj=io.BytesIO(result.stdout)) as tar:
     count = sum(member.isfile() for member in tar)
   path.mkdir(parents=True, exist_ok=True)
-  file = path / f"Comma-Full-Backup-{time.strftime('%Y-%m-%d-%H%M%S')}.tar.gz"
+  file = path / f"MyFork-Full-Backup-{time.strftime('%Y-%m-%d-%H%M%S')}.tar.gz"
   file.touch(mode=0o600)
   file.write_bytes(result.stdout)
   print(f"Saved {count} files to {file}")
