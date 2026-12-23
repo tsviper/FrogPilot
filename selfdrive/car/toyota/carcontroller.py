@@ -59,6 +59,11 @@ LTA_UNWIND_MAX_SPEED = 40. * CV.MPH_TO_MS
 LTA_UNWIND_CORNER_ANGLE = 30.0  # deg
 LTA_UNWIND_DRIVER_FRAMES = 100  # LTA frames since the driver last turned the wheel into the corner
 
+# EPS faults for 2 seconds if LTA is requested while the wheel moves above MAX_STEER_RATE for 0.33 seconds or more, which
+# happens when the driver lets the wheel return after a corner. It doesn't fault while LTA isn't requested
+LTA_FAST_WHEEL_FRAMES = 10  # LTA frames (50 Hz)
+LTA_FAST_WHEEL_MIN_RELEASE_FRAMES = 5
+
 # Lock / unlock door commands - Credit goes to AlexandreSato!
 LOCK_CMD = b"\x40\x05\x30\x11\x00\x80\x00\x00"
 UNLOCK_CMD = b"\x40\x05\x30\x11\x00\x40\x00\x00"
@@ -101,6 +106,27 @@ class LtaUnwind:
     else:
       done = self.side * (wheel - desired) < LTA_UNWIND_DONE_ANGLE and self.frames >= LTA_UNWIND_MIN_FRAMES
       self.frames = 0 if done or self.frames >= LTA_UNWIND_MAX_FRAMES else self.frames + 1
+
+
+class LtaFastWheel:
+  """Decides when to release the LTA request because the wheel is moving fast enough to fault the EPS"""
+  def __init__(self):
+    self.fast_frames = 0
+    self.release_frames = 0  # LTA frames released so far, 0 while steering
+
+  def update(self, requesting, steering_rate):
+    fast = abs(steering_rate) >= MAX_STEER_RATE
+    if self.release_frames > 0:
+      done = not fast and self.release_frames >= LTA_FAST_WHEEL_MIN_RELEASE_FRAMES
+      self.release_frames = 0 if done else self.release_frames + 1
+    elif not requesting:
+      self.fast_frames = 0
+    else:
+      # Count down instead of resetting, the rate can dip below the limit for a moment
+      self.fast_frames = self.fast_frames + 1 if fast else max(self.fast_frames - 1, 0)
+      if self.fast_frames >= LTA_FAST_WHEEL_FRAMES:
+        self.fast_frames = 0
+        self.release_frames = 1
 
 
 def get_long_tune(CP, params):
@@ -149,6 +175,7 @@ class CarController(CarControllerBase):
     self.doors_locked = False
 
     self.lta_unwind = LtaUnwind()
+    self.lta_fast_wheel = LtaFastWheel()
 
   def update(self, CC, CS, now_nanos, frogpilot_toggles):
     actuators = CC.actuators
@@ -178,6 +205,9 @@ class CarController(CarControllerBase):
 
     hud_lat_active = lat_active
     if self.CP.steerControlType == SteerControlType.angle:
+      if self.frame % 2 == 0:
+        self.lta_fast_wheel.update(lat_active and self.lta_unwind.frames == 0, CS.out.steeringRateDeg)
+      lat_active = lat_active and self.lta_fast_wheel.release_frames == 0
       if self.frame % 2 == 0:
         self.lta_unwind.update(lat_active, self.last_angle, CS.out.steeringAngleDeg + CS.out.steeringAngleOffsetDeg,
                                actuators.steeringAngleDeg + CS.out.steeringAngleOffsetDeg,
