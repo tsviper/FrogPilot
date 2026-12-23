@@ -1,3 +1,23 @@
+My FrogPilot (2026-12-22, stock look)
+========================
+* Stock openpilot look
+  * The openpilot comma replaces the frog on the loading screen
+  * No more frogs in the theme menu or on the settings web page
+  * A reset now brings back the stock theme instead of the frog theme
+* This change log now shows what is new in your own version
+
+My FrogPilot (2026-12-22, RAV4 steering)
+========================
+* RAV4: stops pulling back into the turn after a corner you steer or help with
+* RAV4: fewer "Steering Temporarily Unavailable" messages after corners
+* Boot logo with the Suburban and the RAV4
+* The welcome message shows which car's profile loaded
+
+My FrogPilot (2026-12-21, car profiles)
+========================
+* Each car keeps its own settings, calibration and learned steering, and they load by themselves
+* Suburban: stopped pressing the cruise buttons, because the truck ignores those presses
+
 Version 0.9.7 (2024-06-13)
 ========================
 * New driving model
