@@ -30,7 +30,7 @@ Base: FrogPilot's Oct 31, 2026 release, commit `2f6c13c` (openpilot 0.9.7). Ever
 | Restore after a wipe | Passes on the comma in a temporary folder, both cars. Never needed for real yet |
 | Welcome title with the car's name | Ran on the comma against both cars' data. On `FrogPilot`, not yet seen on screen |
 | RAV4 pull after a corner | Works on the road (`3204561`, two drives, up to 53 mph) |
-| RAV4 "Steering Temporarily Unavailable" after a corner | Fix (`bdebf25`) replayed on all RAV4 drives. On `FrogPilot`, not yet driven |
+| RAV4 "Steering Temporarily Unavailable" after a corner | Works on the road (`bdebf25`): no lockout in an 8 minute drive with many corners, up to 45 mph |
 | Boot logo with both cars | Installed and copied to `/usr/comma/bg.jpg` |
 
 ## What we changed, and why
@@ -113,7 +113,11 @@ camera harness.
   limit or driver check: the command itself is limited to 18 deg/s, so lane keeping never gets there.
 - Replay of all three drives: longest fast stretch with the request on 1.68 s before, 0.18 s after. No extra panda violations, no change
   above 40 mph.
+- First drive with it: it let go about 30 times at 100 deg/s or more, with no EPS fault. The three drives before had 11 faults.
 - To check after a drive: `steerFaultTemporary` in `carState` should stay false in corners.
+- "Take Control, Turn Exceeds Steering Limit" is something else, and correct. It came twice on that drive, when the road bent the other way
+  and the wheel had to move faster than the angle rate limit allows. Don't hide it.
+- "CAN Error" right after switching the car off in park is only the car going to sleep.
 
 ### Boot logo
 - `update_boot_logo()` copies `frogpilot_boot_logo.jpg` to `/usr/comma/bg.jpg` at startup when it differs, so replacing that one file is enough.
