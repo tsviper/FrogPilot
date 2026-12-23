@@ -51,6 +51,7 @@ that later commits remove.
 | 9 | `selfdrive/car/toyota/carcontroller.py` | `LtaFastWheel`: lets go of the steering while the wheel spins fast | The power steering locked openpilot out for 2 seconds, see below |
 | 10 | `frogpilot/assets/other_images/frogpilot_boot_logo.jpg` | Boot logo with the owner's two cars | The owner wants it kept through every update |
 | 11 | `selfdrive/assets/img_spinner_*.png`, `frogpilot/assets/toggle_icons/icon_frog.svg`, `frogpilot/system/the_pond/assets/img/`, theme defaults in `frogpilot/common/frogpilot_variables.py` | openpilot's own look | The owner doesn't want frogs, but wants every FrogPilot feature. Keep it through every update |
+| 12 | `RELEASES.md` | Our own change log on top | The update screen showed openpilot's notes from June 2024 |
 
 ### How a switch works
 - The key is the VIN, or the fingerprint if the VIN can't be read. If it is unreadable once, the profile saved for that model is reused.
@@ -121,12 +122,21 @@ camera harness.
   and the wheel had to move faster than the angle rate limit allows. Don't hide it.
 - "CAN Error" right after switching the car off in park is only the car going to sleep.
 
+### Tuning Level
+Keep it on Developer (3) in both cars. Below that, `get_value()` ignores settings of a higher level, such as `AdvancedLateralTune` and
+`ForceAutoTune`, so the car steers differently. It was found on 2 in the Suburban once and set back.
+
 ### Stock look
 - The loading screen pictures are openpilot v0.9.7's originals. They were the only pictures under `selfdrive/assets` that FrogPilot replaced.
 - The file names stay the same, because the compiled menus and the web page load them by name.
 - The defaults of `ColorScheme`, `IconPack`, `SignalAnimation`, `SoundPack`, `WheelIcon`, `HolidayThemes` and the startup messages are now stock.
   That only matters after a reset or fresh install. Settings that exist are kept.
 - Names in the compiled menus ("FrogPilot", "Frog Hops") stay. Changing them means rebuilding `selfdrive/ui/ui`.
+
+### Change log
+- The update screen shows only the top section of `RELEASES.md`, up to the first empty line. Ours go above openpilot's.
+- Add a section on top with every push to `FrogPilot`: title "My FrogPilot (date, topic)", a line of `=`, then a few `* ` lines in plain words
+  for the owner. No empty line inside a section, no private information. `test_change_log.py` checks it.
 
 ### Boot logo
 - `update_boot_logo()` copies `frogpilot_boot_logo.jpg` to `/usr/comma/bg.jpg` at startup when it differs, so replacing that one file is enough.
@@ -216,6 +226,7 @@ python3 test_gm_buttons.py        $R
 python3 test_speed_presses_off.py $R
 python3 test_rav4_unwind.py       $R
 python3 test_rav4_fast_wheel.py   $R
+python3 test_change_log.py        $R
 ```
 With the comma on and the car off. It works in a temporary folder and changes nothing real:
 ```
