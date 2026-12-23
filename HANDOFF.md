@@ -32,6 +32,7 @@ Base: FrogPilot's Oct 31, 2026 release, commit `2f6c13c` (openpilot 0.9.7). Ever
 | RAV4 pull after a corner | Works on the road (`3204561`, two drives, up to 53 mph) |
 | RAV4 "Steering Temporarily Unavailable" after a corner | Works on the road (`bdebf25`): no lockout in an 8 minute drive with many corners, up to 45 mph |
 | Boot logo with both cars | Installed and copied to `/usr/comma/bg.jpg` |
+| Stock openpilot look instead of frogs | New files load on the comma. On `FrogPilot` (`c1b73bc`), not yet seen on screen |
 
 ## What we changed, and why
 See all of it with `git diff 2f6c13c origin/FrogPilot`. Use this net difference, not the single commits: some of those were experiments
@@ -49,6 +50,7 @@ that later commits remove.
 | 8 | `selfdrive/car/toyota/carcontroller.py` | `LtaUnwind`: lets go of the steering for up to half a second after a corner the driver steered or helped with | The RAV4 kept pulling into the turn, see below |
 | 9 | `selfdrive/car/toyota/carcontroller.py` | `LtaFastWheel`: lets go of the steering while the wheel spins fast | The power steering locked openpilot out for 2 seconds, see below |
 | 10 | `frogpilot/assets/other_images/frogpilot_boot_logo.jpg` | Boot logo with the owner's two cars | The owner wants it kept through every update |
+| 11 | `selfdrive/assets/img_spinner_*.png`, `frogpilot/assets/toggle_icons/icon_frog.svg`, `frogpilot/system/the_pond/assets/img/`, theme defaults in `frogpilot/common/frogpilot_variables.py` | openpilot's own look | The owner doesn't want frogs, but wants every FrogPilot feature. Keep it through every update |
 
 ### How a switch works
 - The key is the VIN, or the fingerprint if the VIN can't be read. If it is unreadable once, the profile saved for that model is reused.
@@ -119,6 +121,13 @@ camera harness.
   and the wheel had to move faster than the angle rate limit allows. Don't hide it.
 - "CAN Error" right after switching the car off in park is only the car going to sleep.
 
+### Stock look
+- The loading screen pictures are openpilot v0.9.7's originals. They were the only pictures under `selfdrive/assets` that FrogPilot replaced.
+- The file names stay the same, because the compiled menus and the web page load them by name.
+- The defaults of `ColorScheme`, `IconPack`, `SignalAnimation`, `SoundPack`, `WheelIcon`, `HolidayThemes` and the startup messages are now stock.
+  That only matters after a reset or fresh install. Settings that exist are kept.
+- Names in the compiled menus ("FrogPilot", "Frog Hops") stay. Changing them means rebuilding `selfdrive/ui/ui`.
+
 ### Boot logo
 - `update_boot_logo()` copies `frogpilot_boot_logo.jpg` to `/usr/comma/bg.jpg` at startup when it differs, so replacing that one file is enough.
   It shows from the second start after an install. 0.10.3 uses the same file and name.
@@ -153,7 +162,7 @@ Check `FrogAi/FrogPilot` branch `FrogPilot`. If its newest commit is still `2f6c
 1. Make a full backup.
 2. Branch from the new release. Never merge: every release is one fresh commit.
 3. Try the net change:
-   `git diff 2f6c13c origin/FrogPilot > ours.patch`, then `git apply --3way ours.patch` on the new branch.
+   `git diff --binary 2f6c13c origin/FrogPilot > ours.patch` (`--binary` is needed for the pictures), then `git apply --3way ours.patch` on the new branch.
    - If it applies, read each hook in its new surroundings anyway.
    - If the files are gone, it is the rebuild below: port change by change from the table above.
 4. Run every test here. Update a test only when FrogPilot really moved something, never just to make it pass.
